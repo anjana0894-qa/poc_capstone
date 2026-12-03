@@ -25,7 +25,6 @@ export async function extractPageContent(page, customExcluded = []) {
       "svg",
       "header",
       "footer",
-      "[aria-hidden='true']",
       "[hidden]",
       ...customSelectors
     ];
@@ -83,12 +82,17 @@ export async function extractPageContent(page, customExcluded = []) {
       .map((fragments) => fragments.join(" ").replace(/\s+/g, " ").trim())
       .filter(Boolean);
 
-    const getLabel = (element) =>
-      (element.innerText ||
-        element.getAttribute("aria-label") ||
+    const getLabel = (element) => {
+      const visibleLabel = element.innerText || "";
+      const accessibleLabel = element.getAttribute("aria-label") ||
         element.getAttribute("title") ||
         element.value ||
-        "").replace(/\s+/g, " ").trim();
+        [...element.querySelectorAll("img[alt]")]
+          .map((image) => image.getAttribute("alt"))
+          .filter(Boolean)
+          .join(" ");
+      return (visibleLabel || accessibleLabel || "").replace(/\s+/g, " ").trim();
+    };
 
     // Every anchor link is recorded with its visible/accessibility label and
     // destination URL. CTA anchors styled as buttons are included here too.
@@ -152,9 +156,19 @@ export async function extractPageContent(page, customExcluded = []) {
       }
     }
 
+    const videoPosters = [...document.querySelectorAll("video[poster]")]
+      .filter((element) => !isExcluded(element))
+      .map((element) => ({
+        src: element.poster,
+        alt: "",
+        source: "video-poster"
+      }))
+      .filter((item) => item.src);
+
     const allImages = [
       ...images.map((item) => ({ ...item, source: "img" })),
-      ...backgroundImages
+      ...backgroundImages,
+      ...videoPosters
     ];
 
     const isVideoEmbed = (value) =>
@@ -163,24 +177,25 @@ export async function extractPageContent(page, customExcluded = []) {
     const videos = [];
     for (const element of document.querySelectorAll("video")) {
       if (isExcluded(element)) continue;
-      const sourceElement = element.querySelector("source[src], source[data-src]");
-      const src = element.currentSrc ||
-        element.src ||
-        sourceElement?.src ||
-        sourceElement?.getAttribute("data-src") ||
-        element.getAttribute("data-src") ||
-        "";
-      if (src) videos.push({ src, poster: element.poster || "" });
+
+      const directSrc = element.currentSrc || element.src ||
+        element.getAttribute("data-src") || "";
+      if (directSrc) videos.push({ src: directSrc });
+
+      for (const source of element.querySelectorAll("source[src], source[data-src]")) {
+        const src = source.src || source.getAttribute("data-src") || "";
+        if (src) videos.push({ src });
+      }
     }
 
     for (const element of document.querySelectorAll("iframe[src], iframe[data-src]")) {
       if (!isVisible(element)) continue;
       const src = element.src || element.getAttribute("data-src") || "";
-      if (src && isVideoEmbed(src)) videos.push({ src, poster: "" });
+      if (src && isVideoEmbed(src)) videos.push({ src });
     }
 
     const uniqueVideos = [...new Map(
-      videos.map((item) => [item.src, item])
+      videos.filter((item) => item.src).map((item) => [item.src, item])
     ).values()];
 
     const downloads = links
@@ -229,15 +244,13 @@ function lcsLength(left, right) {
 export function compareText(expected = [], actual = [], threshold = 0.72, maxMergeBlocks = 8) {
   const used = new Set();
   const output = new Array(expected.length);
-
-  // Match longer blocks first, but only report PASS for exact text. Similar
-  // copy stays FAIL, so wording differences are never hidden by fuzzy matching.
   const expectedItems = expected
     .map((text, index) => ({ text, index, words: tokens(text) }))
     .sort((a, b) => b.words.length - a.words.length);
 
+  // Pass 1: reserve all exact text matches first. This prevents a fuzzy match
+  // for a longer paragraph from consuming a block needed by an exact match.
   for (const item of expectedItems) {
-    const expectedExact = normalizeTextForComparison(item.text);
     if (!item.words.length) {
       output[item.index] = {
         type: "TEXT", status: "PASS", expected: item.text, actual: item.text, similarity: 1
@@ -245,42 +258,50 @@ export function compareText(expected = [], actual = [], threshold = 0.72, maxMer
       continue;
     }
 
-    let exactMatch = null;
+    const expectedExact = normalizeText(item.text).toLowerCase();
+    let exact = null;
 
-    // First look for the complete expected string in one actual block or in
-    // a short run of adjacent blocks. This handles wrapper/DOM differences.
-    for (let start = 0; start < actual.length && !exactMatch; start++) {
+    for (let start = 0; start < actual.length && !exact; start++) {
       if (used.has(start)) continue;
       let candidate = "";
 
       for (let end = start; end < actual.length && end < start + maxMergeBlocks; end++) {
         if (used.has(end)) break;
-        candidate = candidate ? candidate + " " + normalizeTextForComparison(actual[end])
-          : normalizeTextForComparison(actual[end]);
+        candidate = candidate
+          ? candidate + " " + normalizeText(actual[end])
+          : normalizeText(actual[end]);
 
-        if (candidate === expectedExact || candidate.includes(expectedExact)) {
-          exactMatch = { start, end, candidate };
+        if (candidate.toLowerCase() === expectedExact) {
+          exact = { start, end };
           break;
         }
       }
     }
 
-    if (exactMatch) {
-      for (let index = exactMatch.start; index <= exactMatch.end; index++) {
-        used.add(index);
-      }
+    if (exact) {
+      for (let index = exact.start; index <= exact.end; index++) used.add(index);
       output[item.index] = {
         type: "TEXT",
         status: "PASS",
         expected: item.text,
-        actual: actual.slice(exactMatch.start, exactMatch.end + 1).join(" "),
+        actual: actual.slice(exact.start, exact.end + 1).join(" "),
         similarity: 1
+      };
+    }
+  }
+
+  // Pass 2: only unmatched expected/actual content is considered for a
+  // similarity match. A near match is always FAIL, never PASS.
+  for (const item of expectedItems) {
+    if (output[item.index]) continue;
+
+    if (!item.words.length) {
+      output[item.index] = {
+        type: "TEXT", status: "PASS", expected: item.text, actual: item.text, similarity: 1
       };
       continue;
     }
 
-    // If no exact string exists, find the closest adjacent block group. A
-    // sufficiently similar but changed sentence is a FAIL, not a PASS.
     let best = null;
     for (let start = 0; start < actual.length; start++) {
       if (used.has(start)) continue;
@@ -312,10 +333,7 @@ export function compareText(expected = [], actual = [], threshold = 0.72, maxMer
       continue;
     }
 
-    for (let index = best.start; index <= best.end; index++) {
-      used.add(index);
-    }
-
+    for (let index = best.start; index <= best.end; index++) used.add(index);
     output[item.index] = {
       type: "TEXT",
       status: "FAIL",
@@ -440,9 +458,11 @@ export function compareLinks(
 function normalizedResourcePath(value) {
   try {
     const url = new URL(value, "https://placeholder.local");
-    return decodeURIComponent(url.pathname).replace(/\/+$/, "").toLowerCase() || "/";
+    const pathname = decodeURIComponent(url.pathname).replace(/\/+$/, "").toLowerCase() || "/";
+    url.searchParams.sort();
+    return pathname + url.search;
   } catch {
-    return String(value).split(/[?#]/)[0].toLowerCase();
+    return String(value).toLowerCase();
   }
 }
 
