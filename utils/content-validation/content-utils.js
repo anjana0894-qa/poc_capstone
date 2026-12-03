@@ -292,6 +292,7 @@ export function compareText(expected = [], actual = [], threshold = 0.72, maxMer
     for (let start = 0; start <= stream.length - item.exactWords.length; start++) {
       const end = start + item.exactWords.length - 1;
       if (usedTokens.has(start)) continue;
+      if (stream[end].blockIndex - stream[start].blockIndex >= maxMergeBlocks) continue;
 
       let matches = true;
       for (let offset = 0; offset < item.exactWords.length; offset++) {
@@ -462,12 +463,17 @@ export function compareLinks(
   const results = [];
 
   for (const item of expectedItems) {
+    const sameLabelAndUrl = [...unmatched].find((index) =>
+      actualItems[index].key === item.key &&
+      normalizeTextForComparison(actualItems[index].label) ===
+        normalizeTextForComparison(item.label)
+    );
     const sameUrl = [...unmatched].find((index) => actualItems[index].key === item.key);
     const sameLabel = [...unmatched].find((index) =>
       normalizeTextForComparison(actualItems[index].label) ===
       normalizeTextForComparison(item.label)
     );
-    const match = sameUrl ?? sameLabel;
+    const match = sameLabelAndUrl ?? sameUrl ?? sameLabel;
 
     if (match === undefined) {
       results.push({
@@ -606,7 +612,12 @@ export function compareButtons(
     });
     const matchByBoth = [...remaining].find((index) =>
       normalizeTextForComparison(actual[index].label ?? actual[index].text ?? "") === label &&
-      canonicalUrl(actual[index].href || "", { productionOrigin, aemOrigin }) === expectedUrlKey
+      canonicalUrl(actual[index].href || "", {
+        productionOrigin,
+        aemOrigin,
+        aemContentRoot,
+        aemRoutePrefix
+      }) === expectedUrlKey
     );
     const matchByLabel = label
       ? [...remaining].find((index) =>
