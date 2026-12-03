@@ -238,6 +238,12 @@ function tokens(value) {
     .match(/[A-Za-z0-9]+|[^A-Za-z0-9 ]/g) || [];
 }
 
+function exactTokens(value) {
+  // Preserve case and punctuation for strict exact-text matching.
+  return normalizeText(value)
+    .match(/[A-Za-z0-9]+|[^A-Za-z0-9 ]/g) || [];
+}
+
 function lcsLength(left, right) {
   let previous = new Array(right.length + 1).fill(0);
   for (let i = 1; i <= left.length; i++) {
