@@ -54,13 +54,14 @@ test.describe("Content comparison utilities", () => {
       "http://localhost:4502",
       "/solutions/industries"
     );
-    expect(result[0].status).toBe("FAIL");
+    expect(result.some((item) => item.status === "MISSING")).toBeTruthy();
+    expect(result.some((item) => item.status === "EXTRA")).toBeTruthy();
   });
 
   test("compares image URLs by path and query, not by host", () => {
     const same = compareAssets(
       [{ src: "https://advertising.amazon.com/assets/book-cover.png?width=800" }],
-      [{ src: "http://localhost:4502/content/dam/book-cover.png?width=800" }]
+      [{ src: "http://localhost:4502/assets/book-cover.png?width=800" }]
     );
     const changed = compareAssets(
       [{ src: "https://advertising.amazon.com/assets/book-cover.png?width=800" }],
@@ -73,7 +74,7 @@ test.describe("Content comparison utilities", () => {
   test("compares video source URLs by path and query, not by host", () => {
     const same = compareVideos(
       [{ src: "https://advertising.amazon.com/media/book-ad.mp4?profile=hd" }],
-      [{ src: "http://localhost:4502/content/dam/book-ad.mp4?profile=hd" }]
+      [{ src: "http://localhost:4502/media/book-ad.mp4?profile=hd" }]
     );
     expect(same[0].status).toBe("PASS");
   });
