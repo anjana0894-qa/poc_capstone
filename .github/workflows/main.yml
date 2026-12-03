@@ -42,7 +42,8 @@ jobs:
         env:
           SMARTERP_USERNAME: ${{ secrets.SMARTERP_USERNAME }}
           SMARTERP_PASSWORD: ${{ secrets.SMARTERP_PASSWORD }}
-        run: npx playwright test
+        # Local AEM tests are tagged @local-aem and require localhost:4502.
+        run: npx playwright test --grep-invert "@local-aem"
 
       # 6. Generate dashboard data from results.json
       - name: Generate dashboard data
