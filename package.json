@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test:content": "playwright test tests/content-validation"
+    "test:content": "playwright test tests/content-validation --project=chrome --headed --workers=1"
   },
   "repository": {
     "type": "git",
