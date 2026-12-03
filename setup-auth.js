@@ -1,11 +1,15 @@
 import { chromium } from "@playwright/test";
-import dotenv from "dotenv";
-import fs from "node:fs";
 import path from "node:path";
+import fs from "node:fs";
+import { loadEnv } from "./utils/load-env.js";
 
-dotenv.config();
+loadEnv();
 
-const { AEM_USERNAME, AEM_PASSWORD, AEM_LOGIN_URL = "http://localhost:4502" } = process.env;
+const {
+  AEM_USERNAME,
+  AEM_PASSWORD,
+  AEM_LOGIN_URL = "http://localhost:4502"
+} = process.env;
 
 if (!AEM_USERNAME || !AEM_PASSWORD) {
   throw new Error("Set AEM_USERNAME and AEM_PASSWORD in your local .env file.");
@@ -22,7 +26,7 @@ const page = await context.newPage();
 try {
   await page.goto(AEM_LOGIN_URL, { waitUntil: "domcontentloaded" });
 
-  // Typical AEM Granite login field selectors. Check your login form if these differ.
+  // Standard AEM Granite login selectors; adjust only if your login form differs.
   const username = page.locator('input[name="j_username"], input[name="username"]').first();
   const password = page.locator('input[name="j_password"], input[type="password"]').first();
 
@@ -34,7 +38,6 @@ try {
     'button[type="submit"], input[type="submit"], button:has-text("Sign In"), button:has-text("Log In")'
   ).first();
   await submit.click();
-
   await page.waitForLoadState("domcontentloaded");
   await page.waitForTimeout(1500);
 
@@ -43,7 +46,7 @@ try {
     throw new Error("AEM still shows the login form. Check credentials and login selectors.");
   }
 
-  console.log("Verify that the AEM author environment is accessible in the opened browser.");
+  console.log("Confirm that AEM authoring is accessible in the opened browser.");
   await page.pause();
 
   await context.storageState({ path: authFile });
