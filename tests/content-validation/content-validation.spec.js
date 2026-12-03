@@ -120,7 +120,12 @@ test.describe("@local-aem AEM content validation", () => {
             pageConfig.aemRoutePrefix || ""
           ),
           ...compareAssets(production.assets, aem.assets),
-          ...compareButtons(production.buttons, aem.buttons),
+          ...compareButtons(
+            production.buttons,
+            aem.buttons,
+            new URL(pageConfig.productionUrl).origin,
+            new URL(pageConfig.aemUrl).origin
+          ),
           ...compareVideos(production.videos, aem.videos),
           ...compareDownloads(
             production.downloads,
