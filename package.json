@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "description": "",
   "main": "index.js",
-  "scripts": {},
+  "scripts": {
+    "test:content": "playwright test tests/content-validation/content-validation.spec.js"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/anjana0894-qa/capstone_playwright.git"
