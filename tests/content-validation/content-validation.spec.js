@@ -64,12 +64,20 @@ test.describe("AEM content validation", () => {
             aem.links,
             contentRoot,
             new URL(pageConfig.productionUrl).origin,
-            new URL(pageConfig.aemUrl).origin
+            new URL(pageConfig.aemUrl).origin,
+            pageConfig.aemRoutePrefix || ""
           ),
           ...compareAssets(production.assets, aem.assets),
           ...compareButtons(production.buttons, aem.buttons),
           ...compareVideos(production.videos, aem.videos),
-          ...compareDownloads(production.downloads, aem.downloads, contentRoot)
+          ...compareDownloads(
+            production.downloads,
+            aem.downloads,
+            contentRoot,
+            new URL(pageConfig.productionUrl).origin,
+            new URL(pageConfig.aemUrl).origin,
+            pageConfig.aemRoutePrefix || ""
+          )
         ];
 
         const count = (status) => results.filter((item) => item.status === status).length;
