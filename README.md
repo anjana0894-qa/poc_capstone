@@ -76,7 +76,7 @@ A visible browser opens and signs in to AEM. Verify that the author environment 
 npm run test:content
 ```
 
-Reports and screenshots are written under the ignored local `reports/` directory. The test fails when it finds content differences. AEM authentication is checked before extraction so a login page is not mistaken for page content.
+This runs the comparison utility tests and the local AEM page comparison. The latter requires the local AEM author to be running and the authentication state to exist. Reports and screenshots are written under the ignored local `reports/` directory. The test fails when it finds content differences. AEM authentication is checked before extraction so a login page is not mistaken for page content.
 
 ### Add another page
 
