@@ -20,7 +20,7 @@ if (!Array.isArray(pageConfigs)) {
   throw new Error("testData/content-pages.json must contain an array of page configurations.");
 }
 
-test.describe("AEM content validation", () => {
+test.describe("@local-aem AEM content validation", () => {
   for (const pageConfig of pageConfigs) {
     test(`Content validation - ${pageConfig.name}`, async ({ browser }) => {
       expect(fs.existsSync(authPath), "AEM auth state missing. Run: node setup-auth.js").toBeTruthy();
