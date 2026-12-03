@@ -59,7 +59,13 @@ test.describe("AEM content validation", () => {
 
         const results = [
           ...compareText(production.text, aem.text),
-          ...compareLinks(production.links, aem.links, contentRoot),
+          ...compareLinks(
+            production.links,
+            aem.links,
+            contentRoot,
+            new URL(pageConfig.productionUrl).origin,
+            new URL(pageConfig.aemUrl).origin
+          ),
           ...compareAssets(production.assets, aem.assets),
           ...compareButtons(production.buttons, aem.buttons),
           ...compareVideos(production.videos, aem.videos),
