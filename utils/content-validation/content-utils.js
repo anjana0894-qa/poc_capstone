@@ -70,7 +70,10 @@ export async function extractPageContent(page, customExcluded = []) {
       if (!value || !parent || isExcluded(parent) || !isVisible(parent)) continue;
       if (parent.closest("input, textarea, select, option, script, style, noscript")) continue;
 
-      const groupElement = parent.closest(textGroupingSelectors) || parent;
+      const groupElement =
+        parent.closest(textGroupingSelectors) ||
+        parent.closest("div, section, article, main") ||
+        parent;
       if (!isVisible(groupElement)) continue;
 
       const fragments = textGroups.get(groupElement) || [];
@@ -178,7 +181,9 @@ export async function extractPageContent(page, customExcluded = []) {
     for (const element of document.querySelectorAll("video")) {
       if (isExcluded(element)) continue;
 
-      const directSrc = element.currentSrc || element.src ||
+      const srcAttribute = element.getAttribute("src") || "";
+      const directSrc = element.currentSrc ||
+        (srcAttribute && srcAttribute !== "about:blank" ? element.src : "") ||
         element.getAttribute("data-src") || "";
       if (directSrc) videos.push({ src: directSrc });
 
@@ -190,7 +195,10 @@ export async function extractPageContent(page, customExcluded = []) {
 
     for (const element of document.querySelectorAll("iframe[src], iframe[data-src]")) {
       if (!isVisible(element)) continue;
-      const src = element.src || element.getAttribute("data-src") || "";
+      const srcAttribute = element.getAttribute("src") || "";
+      const src = srcAttribute && srcAttribute !== "about:blank"
+        ? element.src
+        : element.getAttribute("data-src") || "";
       if (src && isVideoEmbed(src)) videos.push({ src });
     }
 
@@ -224,7 +232,6 @@ function tokens(value) {
   // Keep punctuation as tokens so a punctuation/copy change is not silently
   // treated as an exact text match. Unicode letters are supported.
   return normalizeText(value)
-    .toLocaleLowerCase()
     .match(/[A-Za-z0-9]+|[^A-Za-z0-9 ]/g) || [];
 }
 
@@ -487,7 +494,7 @@ function normalizedResourcePath(value) {
     const url = new URL(value, "https://placeholder.local");
     const pathname = decodeURIComponent(url.pathname).replace(/\/+$/, "").toLowerCase() || "/";
     url.searchParams.sort();
-    return pathname + url.search;
+    return pathname + url.search + url.hash;
   } catch {
     return String(value).toLowerCase();
   }
@@ -570,9 +577,11 @@ export function compareButtons(expected = [], actual = [], productionOrigin = ""
     const label = normalizeTextForComparison(item.label ?? item.text ?? "");
     const expectedUrl = item.href || "";
     const expectedUrlKey = canonicalUrl(expectedUrl, { productionOrigin, aemOrigin });
-    const matchByLabel = [...remaining].find((index) =>
-      normalizeTextForComparison(actual[index].label ?? actual[index].text ?? "") === label
-    );
+    const matchByLabel = label
+      ? [...remaining].find((index) =>
+          normalizeTextForComparison(actual[index].label ?? actual[index].text ?? "") === label
+        )
+      : undefined;
     const matchByUrl = expectedUrl
       ? [...remaining].find((index) =>
           canonicalUrl(actual[index].href || "", { productionOrigin, aemOrigin }) === expectedUrlKey
