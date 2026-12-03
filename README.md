@@ -38,11 +38,11 @@ This module compares visible page content between a production page and its auth
 
 ### Coverage
 
-- Visible non-heading text (headings H1-H6 are excluded)
-- Links and CTA destinations/text
-- Images and alt text
-- Buttons
-- Video sources/posters
+- All visible text content, including H1-H6 heading text (heading tag levels are not compared)
+- Links and CTA labels with their destination URLs
+- Image URLs, including CSS background images and video poster images
+- Button labels and destination URLs where present
+- Video source URLs and embedded video URLs
 - Download links
 - Full-page screenshots of production and AEM pages
 - JSON and standalone HTML comparison reports
@@ -51,7 +51,7 @@ The AEM author instance must be running locally and reachable from the machine e
 
 ### Setup
 
-1. Pull the branch `feature/aem-content-validation`.
+1. Pull the branch `fix/content-validation-dom-matching` after reviewing/merging its PR.
 2. Install dependencies with `npm install`.
 3. Copy `.env.example` to `.env`.
 4. Fill in your local AEM credentials in `.env`:
@@ -76,7 +76,7 @@ A visible browser opens and signs in to AEM. Verify that the author environment 
 npm run test:content
 ```
 
-Reports and screenshots are written under the ignored local `reports/` directory. The test fails when it finds content differences. AEM authentication is checked before extraction so a login page is not mistaken for page content.
+This runs the comparison utility tests and the local AEM page comparison. The latter requires the local AEM author to be running and the authentication state to exist. Reports and screenshots are written under the ignored local `reports/` directory. The test fails when it finds content differences. AEM authentication is checked before extraction so a login page is not mistaken for page content.
 
 ### Add another page
 
@@ -89,7 +89,7 @@ Add another object to `testData/content-pages.json`:
   "aemUrl": "http://localhost:4502/content/site/page.html?wcmmode=disabled",
   "aemContentRoot": "/content/site",
   "aemRoutePrefix": "/solutions/industries",
-  "excludeSelectors": ["header", "nav", "footer", "h1", "h2", "h3", "h4", "h5", "h6"]
+  "excludeSelectors": ["header", "footer"]
 }
 ```
 
