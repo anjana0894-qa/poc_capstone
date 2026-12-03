@@ -528,7 +528,7 @@ export function compareAssets(expected = [], actual = []) {
   return compareResourceUrls(expected, actual, "IMAGE");
 }
 
-export function compareButtons(expected = [], actual = []) {
+export function compareButtons(expected = [], actual = [], productionOrigin = "", aemOrigin = "") {
   const remaining = new Set(actual.map((_, index) => index));
   const results = [];
 
@@ -552,8 +552,9 @@ export function compareButtons(expected = [], actual = []) {
     const actualItem = actual[match];
     const expectedUrl = item.href || "";
     const actualUrl = actualItem.href || "";
-    const urlMatches = !expectedUrl || !actualUrl ||
-      canonicalUrl(expectedUrl) === canonicalUrl(actualUrl);
+    const expectedKey = canonicalUrl(expectedUrl, { productionOrigin, aemOrigin });
+    const actualKey = canonicalUrl(actualUrl, { productionOrigin, aemOrigin });
+    const urlMatches = expectedKey === actualKey;
 
     results.push({
       type: "BUTTON",
