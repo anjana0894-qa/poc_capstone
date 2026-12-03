@@ -76,10 +76,7 @@ export async function extractPageContent(page, customExcluded = []) {
       if (!value || !parent || isExcluded(parent) || !isVisible(parent)) continue;
       if (parent.closest("input, textarea, select, option, script, style, noscript")) continue;
 
-      const groupElement =
-        parent.closest(textGroupingSelectors) ||
-        parent.closest("div, section, article, main") ||
-        parent;
+      const groupElement = parent.closest(textGroupingSelectors) || parent;
       if (!isVisible(groupElement)) continue;
 
       const fragments = textGroups.get(groupElement) || [];
@@ -185,7 +182,7 @@ export async function extractPageContent(page, customExcluded = []) {
 
     const videos = [];
     for (const element of document.querySelectorAll("video")) {
-      if (isExcluded(element)) continue;
+      if (!isVisible(element)) continue;
 
       const srcAttribute = element.getAttribute("src") || "";
       const directSrc = element.currentSrc ||
@@ -258,13 +255,26 @@ function lcsLength(left, right) {
 export function compareText(expected = [], actual = [], threshold = 0.72, maxMergeBlocks = 8) {
   const stream = [];
   actual.forEach((block, blockIndex) => {
-    for (const value of tokens(block)) stream.push({ value, blockIndex });
+    const normalizedTokens = tokens(block);
+    const originalTokens = exactTokens(block);
+    normalizedTokens.forEach((value, index) => {
+      stream.push({
+        value,
+        exactValue: originalTokens[index],
+        blockIndex
+      });
+    });
   });
 
   const usedTokens = new Set();
   const output = new Array(expected.length);
   const expectedItems = expected
-    .map((text, index) => ({ text, index, words: tokens(text) }))
+    .map((text, index) => ({
+      text,
+      index,
+      words: tokens(text),
+      exactWords: exactTokens(text)
+    }))
     .sort((a, b) => b.words.length - a.words.length);
 
   // First reserve exact phrase matches from anywhere in the visible text
@@ -279,15 +289,14 @@ export function compareText(expected = [], actual = [], threshold = 0.72, maxMer
     }
 
     let exact = null;
-    for (let start = 0; start <= stream.length - item.words.length; start++) {
-      const end = start + item.words.length - 1;
+    for (let start = 0; start <= stream.length - item.exactWords.length; start++) {
+      const end = start + item.exactWords.length - 1;
       if (usedTokens.has(start)) continue;
-      if (stream[end].blockIndex - stream[start].blockIndex >= maxMergeBlocks) continue;
 
       let matches = true;
-      for (let offset = 0; offset < item.words.length; offset++) {
+      for (let offset = 0; offset < item.exactWords.length; offset++) {
         if (usedTokens.has(start + offset) ||
-            stream[start + offset].value !== item.words[offset]) {
+            stream[start + offset].exactValue !== item.exactWords[offset]) {
           matches = false;
           break;
         }
@@ -575,14 +584,26 @@ export function compareAssets(expected = [], actual = []) {
   return compareResourceUrls(expected, actual, "IMAGE");
 }
 
-export function compareButtons(expected = [], actual = [], productionOrigin = "", aemOrigin = "") {
+export function compareButtons(
+  expected = [],
+  actual = [],
+  productionOrigin = "",
+  aemOrigin = "",
+  aemContentRoot = "",
+  aemRoutePrefix = ""
+) {
   const remaining = new Set(actual.map((_, index) => index));
   const results = [];
 
   for (const item of expected) {
     const label = normalizeTextForComparison(item.label ?? item.text ?? "");
     const expectedUrl = item.href || "";
-    const expectedUrlKey = canonicalUrl(expectedUrl, { productionOrigin, aemOrigin });
+    const expectedUrlKey = canonicalUrl(expectedUrl, {
+      productionOrigin,
+      aemOrigin,
+      aemContentRoot: "",
+      aemRoutePrefix: ""
+    });
     const matchByBoth = [...remaining].find((index) =>
       normalizeTextForComparison(actual[index].label ?? actual[index].text ?? "") === label &&
       canonicalUrl(actual[index].href || "", { productionOrigin, aemOrigin }) === expectedUrlKey
@@ -594,7 +615,12 @@ export function compareButtons(expected = [], actual = [], productionOrigin = ""
       : undefined;
     const matchByUrl = expectedUrl
       ? [...remaining].find((index) =>
-          canonicalUrl(actual[index].href || "", { productionOrigin, aemOrigin }) === expectedUrlKey
+          canonicalUrl(actual[index].href || "", {
+            productionOrigin,
+            aemOrigin,
+            aemContentRoot,
+            aemRoutePrefix
+          }) === expectedUrlKey
         )
       : undefined;
     const match = matchByBoth ?? matchByLabel ?? matchByUrl;
@@ -613,7 +639,12 @@ export function compareButtons(expected = [], actual = [], productionOrigin = ""
     const actualItem = actual[match];
     const actualUrl = actualItem.href || "";
     const expectedKey = canonicalUrl(expectedUrl, { productionOrigin, aemOrigin });
-    const actualKey = canonicalUrl(actualUrl, { productionOrigin, aemOrigin });
+    const actualKey = canonicalUrl(actualUrl, {
+      productionOrigin,
+      aemOrigin,
+      aemContentRoot,
+      aemRoutePrefix
+    });
     const urlMatches = expectedKey === actualKey;
     const labelMatches = normalizeTextForComparison(item.label ?? item.text ?? "") ===
       normalizeTextForComparison(actualItem.label ?? actualItem.text ?? "");
