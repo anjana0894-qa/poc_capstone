@@ -86,7 +86,7 @@ export async function extractPageContent(page, customExcluded = []) {
       .map((el) => ({ text: (el.innerText || "").replace(/\s+/g, " ").trim(), href: el.href }));
 
     return {
-      text: [...new Set(text)],
+      text,
       links,
       assets,
       buttons,
@@ -110,37 +110,94 @@ function similarity(a, b) {
   return intersection / new Set([...aa, ...bb]).size;
 }
 
-export function compareText(expected = [], actual = [], threshold = 0.72) {
-  const unmatched = new Set(actual.map((_, index) => index));
-  const results = [];
+function lcsLength(left, right) {
+  // Longest common subsequence preserves word order while allowing DOM
+  // wrappers to split a sentence into several neighboring text blocks.
+  let previous = new Array(right.length + 1).fill(0);
+  for (let i = 1; i <= left.length; i++) {
+    const current = new Array(right.length + 1).fill(0);
+    for (let j = 1; j <= right.length; j++) {
+      current[j] = left[i - 1] === right[j - 1]
+        ? previous[j - 1] + 1
+        : Math.max(previous[j], current[j - 1]);
+    }
+    previous = current;
+  }
+  return previous[right.length];
+}
 
-  for (const expectedText of expected) {
-    let bestIndex = -1;
-    let bestScore = 0;
-    for (const index of unmatched) {
-      const score = similarity(expectedText, actual[index]);
-      if (score > bestScore) {
-        bestScore = score;
-        bestIndex = index;
+export function compareText(expected = [], actual = [], threshold = 0.72, maxMergeBlocks = 6) {
+  const used = new Set();
+  const output = new Array(expected.length);
+
+  // Match longer copy blocks first. This prevents short labels from consuming
+  // content that belongs to a longer paragraph/card block.
+  const expectedItems = expected
+    .map((text, index) => ({ text, index, words: tokens(text) }))
+    .sort((a, b) => b.words.length - a.words.length);
+
+  for (const item of expectedItems) {
+    if (!item.words.length) {
+      output[item.index] = {
+        type: "TEXT", status: "PASS", expected: item.text, actual: item.text, similarity: 1
+      };
+      continue;
+    }
+
+    let best = null;
+
+    for (let start = 0; start < actual.length; start++) {
+      if (used.has(start)) continue;
+
+      const candidateWords = [];
+      for (let end = start; end < actual.length && end < start + maxMergeBlocks; end++) {
+        if (used.has(end)) break;
+
+        candidateWords.push(...tokens(actual[end]));
+        if (!candidateWords.length) continue;
+
+        const common = lcsLength(item.words, candidateWords);
+        const recall = common / item.words.length;
+        const precision = common / candidateWords.length;
+        const score = precision + recall === 0
+          ? 0
+          : (2 * precision * recall) / (precision + recall);
+
+        if (!best || score > best.score ||
+          (score === best.score && end - start < best.end - best.start)) {
+          best = { start, end, score };
+        }
       }
     }
 
-    if (bestIndex < 0 || bestScore < threshold) {
-      results.push({ type: "TEXT", status: "MISSING", expected: expectedText, actual: "" });
-    } else {
-      unmatched.delete(bestIndex);
-      results.push({
-        type: "TEXT",
-        status: bestScore >= 0.999 ? "PASS" : "FAIL",
-        expected: expectedText,
-        actual: actual[bestIndex],
-        similarity: Number(bestScore.toFixed(3))
-      });
+    if (!best || best.score < threshold) {
+      output[item.index] = {
+        type: "TEXT", status: "MISSING", expected: item.text, actual: ""
+      };
+      continue;
     }
+
+    for (let index = best.start; index <= best.end; index++) {
+      used.add(index);
+    }
+
+    const matchedText = actual.slice(best.start, best.end + 1).join(" ");
+    output[item.index] = {
+      type: "TEXT",
+      status: best.score >= 0.98 ? "PASS" : "FAIL",
+      expected: item.text,
+      actual: matchedText,
+      similarity: Number(best.score.toFixed(3))
+    };
   }
 
-  for (const index of unmatched) {
-    results.push({ type: "TEXT", status: "EXTRA", expected: "", actual: actual[index] });
+  const results = output.filter(Boolean);
+  for (let index = 0; index < actual.length; index++) {
+    if (!used.has(index)) {
+      results.push({
+        type: "TEXT", status: "EXTRA", expected: "", actual: actual[index]
+      });
+    }
   }
   return results;
 }
