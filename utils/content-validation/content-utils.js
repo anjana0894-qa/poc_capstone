@@ -122,24 +122,46 @@ export function compareText(expected = [], actual = [], threshold = 0.72) {
   return results;
 }
 
-function canonicalUrl(value, aemContentRoot) {
+function canonicalUrl(value, options = {}) {
   try {
-    const url = new URL(value, "https://placeholder.local");
+    const url = new URL(value, options.baseOrigin || "https://placeholder.local");
     let pathname = decodeURIComponent(url.pathname).replace(/\\/+$/, "") || "/";
-    if (aemContentRoot && pathname.startsWith(aemContentRoot)) {
-      pathname = pathname.slice(aemContentRoot.length) || "/";
+    if (options.aemContentRoot && pathname.startsWith(options.aemContentRoot)) {
+      pathname = pathname.slice(options.aemContentRoot.length) || "/";
     }
     pathname = pathname.replace(/\\.html$/, "").replace(/\\/+$/, "") || "/";
-    return pathname.toLowerCase();
+
+    const host = url.host.toLowerCase();
+    const isSiteHost = [options.productionOrigin, options.aemOrigin]
+      .filter(Boolean)
+      .some((origin) => {
+        try { return new URL(origin).host.toLowerCase() === host; }
+        catch { return false; }
+      });
+
+    // Treat the production and local AEM origins as the same site, but retain
+    // external hostnames so a changed third-party destination is detected.
+    const hostKey = isSiteHost ? "site" : url.hostname.toLowerCase();
+    return `${hostKey}${pathname.toLowerCase()}`;
   } catch {
     return String(value).toLowerCase();
   }
 }
 
-export function compareLinks(expected = [], actual = [], aemContentRoot = "/content/amzn-ads/language-masters/en_us/glow-up-pages") {
+export function compareLinks(
+  expected = [],
+  actual = [],
+  aemContentRoot = "/content/amzn-ads/language-masters/en_us/glow-up-pages",
+  productionOrigin = "",
+  aemOrigin = ""
+) {
   const normalize = (item, isAem) => ({
     ...item,
-    key: canonicalUrl(item.href, isAem ? aemContentRoot : "")
+    key: canonicalUrl(item.href, {
+      aemContentRoot: isAem ? aemContentRoot : "",
+      productionOrigin,
+      aemOrigin
+    })
   });
   const expectedItems = expected.map((item) => normalize(item, false));
   const actualItems = actual.map((item) => normalize(item, true));
