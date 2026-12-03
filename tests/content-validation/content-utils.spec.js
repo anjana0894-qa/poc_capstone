@@ -11,6 +11,7 @@ import {
 test.describe("Content comparison utilities", () => {
   test("extracts headings, text, labeled controls, image/video URLs and excludes header/footer", async ({ page }) => {
     await page.setContent(`
+      <head><base href="http://localhost:3000/"></head>
       <header>
         <h1>Header content that must be ignored</h1>
         <a href="/header-link">Header link</a>
