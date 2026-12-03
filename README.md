@@ -88,8 +88,9 @@ Add another object to `testData/content-pages.json`:
   "productionUrl": "https://www.example.com/page",
   "aemUrl": "http://localhost:4502/content/site/page.html?wcmmode=disabled",
   "aemContentRoot": "/content/site",
+  "aemRoutePrefix": "/solutions/industries",
   "excludeSelectors": ["header", "nav", "footer", "h1", "h2", "h3", "h4", "h5", "h6"]
 }
 ```
 
-Use the actual content root for each AEM site. Only compare the specific production and AEM page equivalents in the configuration.
+Use the actual content root for each AEM site. Set `aemRoutePrefix` when the path remaining after removing the AEM content root needs to be prefixed to match the production route. For the Book Ads example, `/book-ads` becomes `/solutions/industries/book-ads`. Only compare the specific production and AEM page equivalents in the configuration.
