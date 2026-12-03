@@ -30,3 +30,66 @@ The dashboard automatically displays the modules and test results from the Playw
 
 **QA Dashboard:**
 https://anjana0894-qa.github.io/qa-reports-dashboard/
+
+
+## AEM Content Validation
+
+This module compares visible page content between a production page and its authored AEM equivalent. It is deliberately data-driven: add one object per page in `testData/content-pages.json`.
+
+### Coverage
+
+- Visible non-heading text (headings H1-H6 are excluded)
+- Links and CTA destinations/text
+- Images and alt text
+- Buttons
+- Video sources/posters
+- Download links
+- Full-page screenshots of production and AEM pages
+- JSON and standalone HTML comparison reports
+
+The AEM author instance must be running locally and reachable from the machine executing Playwright. This suite is a local validation workflow; it is not run by the hosted GitHub Actions workflow because that runner cannot access your local AEM instance.
+
+### Setup
+
+1. Pull the branch `feature/aem-content-validation`.
+2. Install dependencies with `npm install`.
+3. Copy `.env.example` to `.env`.
+4. Fill in your local AEM credentials in `.env`:
+
+```env
+AEM_LOGIN_URL=http://localhost:4502
+AEM_USERNAME=your_aem_username
+AEM_PASSWORD=your_aem_password
+```
+
+5. Generate the authenticated browser storage state:
+
+```bash
+node setup-auth.js
+```
+
+A visible browser opens and signs in to AEM. Verify that the author environment is accessible, then resume the Playwright Inspector when prompted. The session is saved under `playwright/.auth/`, which is ignored by Git.
+
+### Run content validation
+
+```bash
+npm run test:content
+```
+
+Reports and screenshots are written under the ignored local `reports/` directory. The test fails when it finds content differences. AEM authentication is checked before extraction so a login page is not mistaken for page content.
+
+### Add another page
+
+Add another object to `testData/content-pages.json`:
+
+```json
+{
+  "name": "Another Page",
+  "productionUrl": "https://www.example.com/page",
+  "aemUrl": "http://localhost:4502/content/site/page.html?wcmmode=disabled",
+  "aemContentRoot": "/content/site",
+  "excludeSelectors": ["header", "nav", "footer", "h1", "h2", "h3", "h4", "h5", "h6"]
+}
+```
+
+Use the actual content root for each AEM site. Only compare the specific production and AEM page equivalents in the configuration.
