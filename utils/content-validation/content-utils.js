@@ -221,10 +221,11 @@ function normalizeTextForComparison(value = "") {
 }
 
 function tokens(value) {
-  return normalizeTextForComparison(value)
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean);
+  // Keep punctuation as tokens so a punctuation/copy change is not silently
+  // treated as an exact text match. Unicode letters are supported.
+  return normalizeText(value)
+    .toLocaleLowerCase()
+    .match(/[\\p{L}\\p{N}]+|[^\\s\\p{L}\\p{N}]/gu) || [];
 }
 
 function lcsLength(left, right) {
@@ -242,14 +243,20 @@ function lcsLength(left, right) {
 }
 
 export function compareText(expected = [], actual = [], threshold = 0.72, maxMergeBlocks = 8) {
-  const used = new Set();
+  const stream = [];
+  actual.forEach((block, blockIndex) => {
+    for (const value of tokens(block)) stream.push({ value, blockIndex });
+  });
+
+  const usedTokens = new Set();
   const output = new Array(expected.length);
   const expectedItems = expected
     .map((text, index) => ({ text, index, words: tokens(text) }))
     .sort((a, b) => b.words.length - a.words.length);
 
-  // Pass 1: reserve all exact text matches first. This prevents a fuzzy match
-  // for a longer paragraph from consuming a block needed by an exact match.
+  // First reserve exact phrase matches from anywhere in the visible text
+  // stream. This includes text nested in a larger div/card text block and
+  // text split across several adjacent DOM elements.
   for (const item of expectedItems) {
     if (!item.words.length) {
       output[item.index] = {
@@ -258,71 +265,74 @@ export function compareText(expected = [], actual = [], threshold = 0.72, maxMer
       continue;
     }
 
-    const expectedExact = normalizeText(item.text).toLowerCase();
     let exact = null;
+    for (let start = 0; start <= stream.length - item.words.length; start++) {
+      const end = start + item.words.length - 1;
+      if (usedTokens.has(start)) continue;
+      if (stream[end].blockIndex - stream[start].blockIndex >= maxMergeBlocks) continue;
 
-    for (let start = 0; start < actual.length && !exact; start++) {
-      if (used.has(start)) continue;
-      let candidate = "";
-
-      for (let end = start; end < actual.length && end < start + maxMergeBlocks; end++) {
-        if (used.has(end)) break;
-        candidate = candidate
-          ? candidate + " " + normalizeText(actual[end])
-          : normalizeText(actual[end]);
-
-        if (candidate.toLowerCase() === expectedExact) {
-          exact = { start, end };
+      let matches = true;
+      for (let offset = 0; offset < item.words.length; offset++) {
+        if (usedTokens.has(start + offset) ||
+            stream[start + offset].value !== item.words[offset]) {
+          matches = false;
           break;
         }
+      }
+
+      if (matches) {
+        exact = { start, end };
+        break;
       }
     }
 
     if (exact) {
-      for (let index = exact.start; index <= exact.end; index++) used.add(index);
+      for (let index = exact.start; index <= exact.end; index++) usedTokens.add(index);
       output[item.index] = {
         type: "TEXT",
         status: "PASS",
         expected: item.text,
-        actual: actual.slice(exact.start, exact.end + 1).join(" "),
+        actual: stream.slice(exact.start, exact.end + 1).map((token) => token.value).join(" "),
         similarity: 1
       };
     }
   }
 
-  // Pass 2: only unmatched expected/actual content is considered for a
-  // similarity match. A near match is always FAIL, never PASS.
+  // Then identify near-matches among the remaining visible text. A near-match
+  // is always FAIL, never PASS; a small wording change remains a real defect.
   for (const item of expectedItems) {
-    if (output[item.index]) continue;
-
-    if (!item.words.length) {
-      output[item.index] = {
-        type: "TEXT", status: "PASS", expected: item.text, actual: item.text, similarity: 1
-      };
-      continue;
-    }
+    if (output[item.index] || !item.words.length) continue;
 
     let best = null;
-    for (let start = 0; start < actual.length; start++) {
-      if (used.has(start)) continue;
-      const candidateWords = [];
+    const minLength = Math.max(1, Math.floor(item.words.length * 0.7));
+    const maxLength = Math.max(minLength, Math.ceil(item.words.length * 1.3));
 
-      for (let end = start; end < actual.length && end < start + maxMergeBlocks; end++) {
-        if (used.has(end)) break;
-        candidateWords.push(...tokens(actual[end]));
-        if (!candidateWords.length) continue;
+    for (let start = 0; start < stream.length; start++) {
+      if (usedTokens.has(start)) continue;
 
-        const common = lcsLength(item.words, candidateWords);
+      for (let length = minLength; length <= maxLength; length++) {
+        const end = start + length - 1;
+        if (end >= stream.length) break;
+        if (stream[end].blockIndex - stream[start].blockIndex >= maxMergeBlocks) break;
+
+        let overlapsUsed = false;
+        for (let index = start; index <= end; index++) {
+          if (usedTokens.has(index)) {
+            overlapsUsed = true;
+            break;
+          }
+        }
+        if (overlapsUsed) break;
+
+        const candidate = stream.slice(start, end + 1).map((token) => token.value);
+        const common = lcsLength(item.words, candidate);
         const recall = common / item.words.length;
-        const precision = common / candidateWords.length;
+        const precision = common / candidate.length;
         const score = precision + recall === 0
           ? 0
           : (2 * precision * recall) / (precision + recall);
 
-        if (!best || score > best.score ||
-          (score === best.score && end - start < best.end - best.start)) {
-          best = { start, end, score };
-        }
+        if (!best || score > best.score) best = { start, end, score };
       }
     }
 
@@ -333,24 +343,41 @@ export function compareText(expected = [], actual = [], threshold = 0.72, maxMer
       continue;
     }
 
-    for (let index = best.start; index <= best.end; index++) used.add(index);
+    for (let index = best.start; index <= best.end; index++) usedTokens.add(index);
     output[item.index] = {
       type: "TEXT",
       status: "FAIL",
       expected: item.text,
-      actual: actual.slice(best.start, best.end + 1).join(" "),
+      actual: stream.slice(best.start, best.end + 1).map((token) => token.value).join(" "),
       similarity: Number(best.score.toFixed(3))
     };
   }
 
   const results = output.filter(Boolean);
-  for (let index = 0; index < actual.length; index++) {
-    if (!used.has(index)) {
+
+  // Anything visible in AEM that was not consumed by an expected phrase is
+  // reported as EXTRA, including prefixes/suffixes around matched copy.
+  const unusedByBlock = new Map();
+  stream.forEach((token, index) => {
+    if (usedTokens.has(index)) return;
+    const values = unusedByBlock.get(token.blockIndex) || [];
+    values.push(token.value);
+    unusedByBlock.set(token.blockIndex, values);
+  });
+
+  for (const [blockIndex, values] of unusedByBlock) {
+    const extraText = values.join(" ").trim();
+    if (extraText) {
       results.push({
-        type: "TEXT", status: "EXTRA", expected: "", actual: actual[index]
+        type: "TEXT",
+        status: "EXTRA",
+        expected: "",
+        actual: extraText,
+        actualBlockIndex: blockIndex
       });
     }
   }
+
   return results;
 }
 
