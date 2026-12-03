@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import {
+  extractPageContent,
   compareText,
   compareLinks,
   compareAssets,
@@ -8,6 +9,61 @@ import {
 } from "../../utils/content-validation/content-utils.js";
 
 test.describe("Content comparison utilities", () => {
+  test("extracts headings, text, labeled controls, image/video URLs and excludes header/footer", async ({ page }) => {
+    await page.setContent(`
+      <header>
+        <h1>Header content that must be ignored</h1>
+        <a href="/header-link">Header link</a>
+      </header>
+      <main>
+        <h1>Book marketing</h1>
+        <div><span>Card</span><span> description</span></div>
+        <h3>Section heading</h3>
+        <p>Visible paragraph copy.</p>
+        <a href="/learn-more">Learn more</a>
+        <a href="/get-started" role="button">Get started</a>
+        <button type="button">Play video</button>
+        <img src="https://assets.example.test/images/book.jpg" alt="Book cover" width="120" height="80">
+        <video width="160" height="90">
+          <source src="https://assets.example.test/video/book-ad.mp4" type="video/mp4">
+        </video>
+        <iframe src="https://www.youtube.com/embed/exampleVideoId" width="160" height="90"></iframe>
+      </main>
+      <footer>
+        <p>Footer content that must be ignored</p>
+      </footer>
+    `);
+
+    const extracted = await extractPageContent(page, ["header", "footer"]);
+    const allText = extracted.text.join(" ");
+
+    expect(allText).toContain("Book marketing");
+    expect(allText).toContain("Section heading");
+    expect(allText).toContain("Card description");
+    expect(allText).toContain("Visible paragraph copy.");
+    expect(allText).not.toContain("Header content");
+    expect(allText).not.toContain("Footer content");
+
+    expect(extracted.links).toContainEqual(
+      expect.objectContaining({ label: "Learn more", href: "http://localhost:3000/learn-more" })
+    );
+    expect(extracted.buttons).toContainEqual(
+      expect.objectContaining({ label: "Get started", href: "http://localhost:3000/get-started" })
+    );
+    expect(extracted.buttons).toContainEqual(
+      expect.objectContaining({ label: "Play video" })
+    );
+    expect(extracted.images).toContainEqual(
+      expect.objectContaining({ src: "https://assets.example.test/images/book.jpg" })
+    );
+    expect(extracted.videos.some((video) =>
+      video.src === "https://assets.example.test/video/book-ad.mp4"
+    )).toBeTruthy();
+    expect(extracted.videos.some((video) =>
+      video.src === "https://www.youtube.com/embed/exampleVideoId"
+    )).toBeTruthy();
+  });
+
   test("passes exact text split across adjacent DOM blocks", () => {
     const result = compareText(
       ["Advertising—but for authors. How to set up your first campaign."],
