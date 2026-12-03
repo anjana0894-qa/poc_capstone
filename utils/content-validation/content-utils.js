@@ -225,7 +225,7 @@ function tokens(value) {
   // treated as an exact text match. Unicode letters are supported.
   return normalizeText(value)
     .toLocaleLowerCase()
-    .match(/[\\p{L}\\p{N}]+|[^\\s\\p{L}\\p{N}]/gu) || [];
+    .match(/[A-Za-z0-9]+|[^A-Za-z0-9\\s]/g) || [];
 }
 
 function lcsLength(left, right) {
@@ -494,7 +494,14 @@ function normalizedResourcePath(value) {
 }
 
 function resourceFileName(value) {
-  return normalizedResourcePath(value).split("/").pop() || "";
+  try {
+    return new URL(value, "https://placeholder.local").pathname
+      .split("/")
+      .pop()
+      .toLowerCase();
+  } catch {
+    return String(value).split(/[/?#]/).pop().toLowerCase();
+  }
 }
 
 function compareResourceUrls(expected = [], actual = [], type = "IMAGE") {
@@ -561,9 +568,17 @@ export function compareButtons(expected = [], actual = [], productionOrigin = ""
 
   for (const item of expected) {
     const label = normalizeTextForComparison(item.label ?? item.text ?? "");
-    const match = [...remaining].find((index) =>
+    const expectedUrl = item.href || "";
+    const expectedUrlKey = canonicalUrl(expectedUrl, { productionOrigin, aemOrigin });
+    const matchByLabel = [...remaining].find((index) =>
       normalizeTextForComparison(actual[index].label ?? actual[index].text ?? "") === label
     );
+    const matchByUrl = expectedUrl
+      ? [...remaining].find((index) =>
+          canonicalUrl(actual[index].href || "", { productionOrigin, aemOrigin }) === expectedUrlKey
+        )
+      : undefined;
+    const match = matchByLabel ?? matchByUrl;
 
     if (match === undefined) {
       results.push({
@@ -577,7 +592,6 @@ export function compareButtons(expected = [], actual = [], productionOrigin = ""
 
     remaining.delete(match);
     const actualItem = actual[match];
-    const expectedUrl = item.href || "";
     const actualUrl = actualItem.href || "";
     const expectedKey = canonicalUrl(expectedUrl, { productionOrigin, aemOrigin });
     const actualKey = canonicalUrl(actualUrl, { productionOrigin, aemOrigin });
