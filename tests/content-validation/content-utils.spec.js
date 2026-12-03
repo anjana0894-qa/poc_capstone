@@ -11,7 +11,7 @@ import {
 test.describe("Content comparison utilities", () => {
   test("extracts headings, text, labeled controls, image/video URLs and excludes header/footer", async ({ page }) => {
     await page.setContent(`
-      <head><base href="http://localhost:3000/"></head>
+      <base href="http://localhost:3000/">
       <header>
         <h1>Header content that must be ignored</h1>
         <a href="/header-link">Header link</a>
@@ -138,10 +138,12 @@ test.describe("Content comparison utilities", () => {
 
   test("compares button labels and their destinations", () => {
     const result = compareButtons(
-      [{ label: "Register", href: "https://advertising.amazon.com/register" }],
-      [{ label: "Register", href: "http://localhost:4502/register" }],
+      [{ label: "Register", href: "https://advertising.amazon.com/solutions/industries/register" }],
+      [{ label: "Register", href: "http://localhost:4502/content/site/register.html?wcmmode=disabled" }],
       "https://advertising.amazon.com",
-      "http://localhost:4502"
+      "http://localhost:4502",
+      "/content/site",
+      "/solutions/industries"
     );
     expect(result[0].status).toBe("PASS");
   });
