@@ -25,6 +25,12 @@ export async function extractPageContent(page, customExcluded = []) {
       "svg",
       "header",
       "footer",
+      "[role='banner']",
+      "[role='contentinfo']",
+      "#header",
+      "#footer",
+      "[data-region='header']",
+      "[data-region='footer']",
       "[hidden]",
       ...customSelectors
     ];
@@ -577,6 +583,10 @@ export function compareButtons(expected = [], actual = [], productionOrigin = ""
     const label = normalizeTextForComparison(item.label ?? item.text ?? "");
     const expectedUrl = item.href || "";
     const expectedUrlKey = canonicalUrl(expectedUrl, { productionOrigin, aemOrigin });
+    const matchByBoth = [...remaining].find((index) =>
+      normalizeTextForComparison(actual[index].label ?? actual[index].text ?? "") === label &&
+      canonicalUrl(actual[index].href || "", { productionOrigin, aemOrigin }) === expectedUrlKey
+    );
     const matchByLabel = label
       ? [...remaining].find((index) =>
           normalizeTextForComparison(actual[index].label ?? actual[index].text ?? "") === label
@@ -587,7 +597,7 @@ export function compareButtons(expected = [], actual = [], productionOrigin = ""
           canonicalUrl(actual[index].href || "", { productionOrigin, aemOrigin }) === expectedUrlKey
         )
       : undefined;
-    const match = matchByLabel ?? matchByUrl;
+    const match = matchByBoth ?? matchByLabel ?? matchByUrl;
 
     if (match === undefined) {
       results.push({
