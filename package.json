@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test:content": "playwright test tests/content-validation/content-validation.spec.js"
+    "test:content": "playwright test tests/content-validation"
   },
   "repository": {
     "type": "git",
