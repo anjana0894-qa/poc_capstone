@@ -82,6 +82,13 @@ test.describe("Content comparison utilities", () => {
     expect(result[0].status).toBe("FAIL");
   });
 
+  test("fails when case or punctuation changes", () => {
+    const caseResult = compareText(["Book marketing"], ["book marketing"]);
+    const punctuationResult = compareText(["Book marketing."], ["Book marketing"]);
+    expect(caseResult[0].status).toBe("FAIL");
+    expect(punctuationResult[0].status).toBe("FAIL");
+  });
+
   test("reports content as missing when the expected wording is not present", () => {
     const result = compareText(
       ["Book marketing"],
