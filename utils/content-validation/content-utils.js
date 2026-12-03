@@ -225,7 +225,7 @@ function tokens(value) {
   // treated as an exact text match. Unicode letters are supported.
   return normalizeText(value)
     .toLocaleLowerCase()
-    .match(/[A-Za-z0-9]+|[^A-Za-z0-9\\s]/g) || [];
+    .match(/[A-Za-z0-9]+|[^A-Za-z0-9 ]/g) || [];
 }
 
 function lcsLength(left, right) {
@@ -596,10 +596,12 @@ export function compareButtons(expected = [], actual = [], productionOrigin = ""
     const expectedKey = canonicalUrl(expectedUrl, { productionOrigin, aemOrigin });
     const actualKey = canonicalUrl(actualUrl, { productionOrigin, aemOrigin });
     const urlMatches = expectedKey === actualKey;
+    const labelMatches = normalizeTextForComparison(item.label ?? item.text ?? "") ===
+      normalizeTextForComparison(actualItem.label ?? actualItem.text ?? "");
 
     results.push({
       type: "BUTTON",
-      status: urlMatches ? "PASS" : "FAIL",
+      status: urlMatches && labelMatches ? "PASS" : "FAIL",
       expected: label + (expectedUrl ? " | " + expectedUrl : ""),
       actual: (actualItem.label ?? actualItem.text ?? "") +
         (actualUrl ? " | " + actualUrl : "")
