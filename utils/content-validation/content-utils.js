@@ -6,10 +6,11 @@ export async function extractPageContent(page, customExcluded = []) {
   return page.evaluate((customSelectors) => {
     const excluded = [
       "script", "style", "noscript", "svg", "header", "nav", "footer",
-      "h1", "h2", "h3", "h4", "h5", "h6", "[aria-hidden='true']",
+      "[aria-hidden='true']",
       ...customSelectors
     ];
     const blockSelectors = [
+      "h1", "h2", "h3", "h4", "h5", "h6",
       "p", "li", "blockquote", "figcaption", "label", "td", "th", "dt", "dd", "div"
     ];
 
