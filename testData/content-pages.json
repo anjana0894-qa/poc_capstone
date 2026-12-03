@@ -5,7 +5,6 @@
     "aemUrl": "http://localhost:4502/content/amzn-ads/language-masters/en_us/glow-up-pages/book-ads.html?wcmmode=disabled",
     "excludeSelectors": [
       "header",
-      "nav",
       "footer"
     ],
     "aemRoutePrefix": "/solutions/industries"
